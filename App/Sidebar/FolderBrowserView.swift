@@ -10,36 +10,50 @@ struct FolderBrowserView: View {
     @State private var query = ""
     /// The list has been scrolled to the current file (or has nothing to scroll to).
     @State private var isPositioned = false
+    @FocusState private var isFilterFocused: Bool
 
     var body: some View {
         Group {
             if let root = model.fileTree {
-                ScrollViewReader { proxy in
-                    Group {
-                        if query.trimmingCharacters(in: .whitespaces).isEmpty {
-                            List {
-                                FileNodeChildren(node: root, model: model, currentPath: currentPath)
+                VStack(spacing: 0) {
+                    FilterField(query: $query, isFocused: $isFilterFocused)
+                        .background(.bar)
+
+                    if query.trimmingCharacters(in: .whitespaces).isEmpty && root.children.isEmpty {
+                        ContentUnavailableView {
+                            Label("No Markdown Files", systemImage: "doc.text")
+                        } description: {
+                            Text("Create a new Markdown file in “\(root.name)” to get started.")
+                        } actions: {
+                            Button("New File…") { FileActions.newFile(in: root.url, model: model) }
+                        }
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    } else {
+                        ScrollViewReader { proxy in
+                            Group {
+                                if query.trimmingCharacters(in: .whitespaces).isEmpty {
+                                    List {
+                                        FileNodeChildren(node: root, model: model, currentPath: currentPath)
+                                    }
+                                } else {
+                                    FilterResults(query: query, model: model, currentPath: currentPath)
+                                }
                             }
-                        } else {
-                            FilterResults(query: query, model: model, currentPath: currentPath)
+                            .listStyle(.sidebar)
+                            .font(.system(size: 13 * zoom))
+                            // A new window starts at the top: stay hidden until it has scrolled to the current file.
+                            .opacity(isPositioned ? 1 : 0)
+                            .onAppear { scroll(proxy) }
+                            .onChange(of: model.filesScrollTarget) { scroll(proxy) }
+                            .onChange(of: root.path) { scroll(proxy) }
                         }
                     }
-                    .listStyle(.sidebar)
-                    .font(.system(size: 13 * zoom))
-                    // Rows scroll under the filter and footer: they need their own backing, or the rows show through.
-                    .safeAreaInset(edge: .top, spacing: 0) {
-                        FilterField(query: $query)
-                            .background(.bar)
-                    }
-                    .safeAreaInset(edge: .bottom, spacing: 0) {
-                        footer(for: root)
-                            .background(.bar)
-                    }
-                    // A new window starts at the top: stay hidden until it has scrolled to the current file.
-                    .opacity(isPositioned ? 1 : 0)
-                    .onAppear { scroll(proxy) }
-                    .onChange(of: model.filesScrollTarget) { scroll(proxy) }
+
+                    Divider()
+                    footer(for: root)
+                        .background(.bar)
                 }
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
             } else {
                 ContentUnavailableView {
                     Label("No Folder", systemImage: "folder")
@@ -48,10 +62,12 @@ struct FolderBrowserView: View {
                 } actions: {
                     Button("Choose Folder…", action: chooseFolder)
                 }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
         .onAppear(perform: browseDocumentFolderIfNeeded)
         .onChange(of: model.fileURL) { browseDocumentFolderIfNeeded() }
+        .onChange(of: model.filesFilterFocusRequest) { isFilterFocused = true }
     }
 
     private var currentPath: String? { model.fileURL.map(FileNavigation.realPath) }
@@ -79,11 +95,22 @@ struct FolderBrowserView: View {
     private func footer(for root: FileNode) -> some View {
         let target = model.currentFolder ?? root.url
         let isRoot = FileNavigation.realPath(target) == root.path
-        return HStack {
+        let hasExpandedSubfolders = model.expandedFolders.contains { $0.hasPrefix(root.path + "/") }
+        return HStack(spacing: 8) {
             Label(isRoot ? root.name : "\(root.name) › \(target.lastPathComponent)", systemImage: "folder")
                 .lineLimit(1)
                 .truncationMode(.middle)
             Spacer()
+            if hasExpandedSubfolders {
+                Button {
+                    model.collapseAllFolders()
+                } label: {
+                    Image(systemName: "arrow.down.right.and.arrow.up.left")
+                }
+                .buttonStyle(.borderless)
+                .help("Collapse All Folders")
+                .accessibilityLabel("Collapse All Folders")
+            }
             Button {
                 FileActions.newFile(in: target, model: model)
             } label: {
@@ -95,6 +122,7 @@ struct FolderBrowserView: View {
             Button(action: chooseFolder) { Image(systemName: "folder.badge.plus") }
                 .buttonStyle(.borderless)
                 .help("Choose Folder…")
+                .accessibilityLabel("Choose Folder")
         }
         .font(.system(size: 12 * zoom))
         .foregroundStyle(.secondary)
@@ -107,6 +135,7 @@ struct FolderBrowserView: View {
         panel.canChooseDirectories = true
         panel.canChooseFiles = false
         panel.prompt = "Browse"
+        panel.directoryURL = model.browsedFolder ?? AppSettings.shared.lastBrowsedFolderURL
         if panel.runModal() == .OK, let url = panel.url {
             model.browsedFolder = url
         }
@@ -250,6 +279,7 @@ private struct FileLabel: View {
 /// The search field above the Files list. Esc clears it.
 private struct FilterField: View {
     @Binding var query: String
+    var isFocused: FocusState<Bool>.Binding
     @Environment(\.zoom) private var zoom
 
     var body: some View {
@@ -257,6 +287,7 @@ private struct FilterField: View {
             Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
             TextField("Filter Markdown Files", text: $query)
                 .textFieldStyle(.plain)
+                .focused(isFocused)
                 .accessibilityIdentifier("files-filter")
                 .onExitCommand { query = "" }
             if !query.isEmpty {

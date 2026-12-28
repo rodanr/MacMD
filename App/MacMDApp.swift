@@ -18,6 +18,7 @@ enum MacMDMain {
 final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     private let settings = AppSettings.shared
     private var settingsWindow: NSWindow?
+    private var isRestoringSession = false
 
     func applicationWillFinishLaunching(_ notification: Notification) {
         NSApp.mainMenu = MainMenu.build()
@@ -25,9 +26,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         settings.applyAppearance()
     }
 
-    func applicationWillTerminate(_ notification: Notification) { saveReadingPositions() }
+    func applicationWillTerminate(_ notification: Notification) {
+        saveReadingPositions()
+        saveSessionState()
+    }
 
-    func applicationDidResignActive(_ notification: Notification) { saveReadingPositions() }
+    func applicationDidResignActive(_ notification: Notification) {
+        saveReadingPositions()
+        saveSessionState()
+    }
 
     /// Saves where every open file is being read, then writes them out (a crash or force quit loses little).
     private func saveReadingPositions() {
@@ -37,18 +44,99 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         settings.saveReadingPositions()
     }
 
+    /// Saves the open documents and active window so relaunching can pick up where you left off.
+    private func saveSessionState() {
+        guard !isRestoringSession else { return }
+        let documents = NSDocumentController.shared.documents.compactMap { $0 as? MarkdownDocument }
+        let openDocs = documents.compactMap { doc -> SessionState.OpenDocument? in
+            guard let url = doc.fileURL else { return nil }
+            let folder = doc.model.browsedFolder.map(FileNavigation.realPath)
+            return SessionState.OpenDocument(filePath: FileNavigation.realPath(url), browsedFolderPath: folder)
+        }
+        let activePath = (NSDocumentController.shared.currentDocument as? MarkdownDocument)?.fileURL
+            .map(FileNavigation.realPath)
+        let lastFolder =
+            (NSDocumentController.shared.currentDocument as? MarkdownDocument)?.model.browsedFolder
+            .map(FileNavigation.realPath) ?? settings.lastBrowsedFolderPath
+        settings.saveSession(
+            SessionState(
+                documents: openDocs,
+                activeFilePath: activePath,
+                lastBrowsedFolderPath: lastFolder.isEmpty ? nil : lastFolder
+            )
+        )
+    }
+
     func applicationDidFinishLaunching(_ notification: Notification) {
-        openFilesFromCommandLine()
+        if !Self.filesFromCommandLine.isEmpty || !Self.foldersFromCommandLine.isEmpty {
+            openFromCommandLine()
+            return
+        }
+        // Only restore our saved session if macOS didn't already restore documents for us.
+        if settings.reopenLastSession && NSDocumentController.shared.documents.isEmpty {
+            restorePreviousSession()
+        }
     }
 
     func applicationShouldOpenUntitledFile(_ sender: NSApplication) -> Bool {
-        Self.filesFromCommandLine.isEmpty
+        if !Self.filesFromCommandLine.isEmpty || !Self.foldersFromCommandLine.isEmpty { return false }
+        if settings.reopenLastSession && !restorableSessionDocuments().isEmpty { return false }
+        return true
     }
 
-    /// `MacMD notes.md` opens the file, which makes the binary usable from a terminal.
-    private func openFilesFromCommandLine() {
-        for url in Self.filesFromCommandLine {
-            NSDocumentController.shared.openDocument(withContentsOf: url, display: true) { _, _, _ in }
+    private func restorableSessionDocuments() -> [SessionState.OpenDocument] {
+        settings.sessionState.existingDocuments(
+            fileExists: { path in
+                var isDir: ObjCBool = false
+                return FileManager.default.fileExists(atPath: path, isDirectory: &isDir) && !isDir.boolValue
+            },
+            directoryExists: { path in
+                var isDir: ObjCBool = false
+                return FileManager.default.fileExists(atPath: path, isDirectory: &isDir) && isDir.boolValue
+            }
+        )
+    }
+
+    private func restorePreviousSession() {
+        let docs = restorableSessionDocuments()
+        guard !docs.isEmpty else { return }
+        isRestoringSession = true
+        let activePath = settings.sessionState.activeFilePath
+        let ordered = docs.filter { $0.filePath != activePath } + docs.filter { $0.filePath == activePath }
+        for entry in ordered {
+            let fileURL = URL(filePath: entry.filePath)
+            let folderURL = entry.browsedFolderPath.map { URL(filePath: $0, directoryHint: .isDirectory) }
+            LinkRouter.openFile(fileURL, browsing: folderURL)
+        }
+        Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .seconds(1))
+            self?.isRestoringSession = false
+        }
+    }
+
+    /// `MacMD notes.md` opens the file and `MacMD ./docs` opens the folder in the Files sidebar.
+    private func openFromCommandLine() {
+        let folder = Self.foldersFromCommandLine.first
+        if !Self.filesFromCommandLine.isEmpty {
+            for url in Self.filesFromCommandLine {
+                LinkRouter.openFile(url, browsing: folder)
+            }
+        } else if let folder {
+            openFolderWindow(folder)
+        }
+    }
+
+    private func openFolderWindow(_ folder: URL) {
+        if let doc = NSDocumentController.shared.currentDocument as? MarkdownDocument {
+            doc.model.browsedFolder = folder
+            doc.model.sidebarTab = .files
+            doc.model.sidebarVisibility = .all
+            return
+        }
+        if let doc = try? NSDocumentController.shared.openUntitledDocumentAndDisplay(true) as? MarkdownDocument {
+            doc.model.browsedFolder = folder
+            doc.model.sidebarTab = .files
+            doc.model.sidebarVisibility = .all
         }
     }
 
@@ -58,6 +146,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             let url = URL(filePath: path).standardizedFileURL
             var isDirectory: ObjCBool = false
             guard FileManager.default.fileExists(atPath: url.path, isDirectory: &isDirectory), !isDirectory.boolValue
+            else { return nil }
+            return url
+        }
+    }
+
+    /// Existing folders named on the command line, e.g. `MacMD ./docs`.
+    private static var foldersFromCommandLine: [URL] {
+        LaunchArguments.filePaths(in: CommandLine.arguments.dropFirst()).compactMap { path in
+            let url = URL(filePath: path, directoryHint: .isDirectory).standardizedFileURL
+            var isDirectory: ObjCBool = false
+            guard FileManager.default.fileExists(atPath: url.path, isDirectory: &isDirectory), isDirectory.boolValue
             else { return nil }
             return url
         }
@@ -102,7 +201,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         panel.canCreateDirectories = true
         panel.prompt = "Choose"
         panel.message = "Choose the folder for the new Markdown file."
+        panel.directoryURL = settings.lastBrowsedFolderURL
         if panel.runModal() == .OK, let folder = panel.url { NewFile.create(in: folder) }
+    }
+
+    /// File → Open Folder…: browse a folder in the Files sidebar.
+    @objc func openFolder(_ sender: Any?) {
+        let panel = NSOpenPanel()
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = false
+        panel.prompt = "Browse"
+        panel.message = "Choose a folder to browse its Markdown files."
+        panel.directoryURL =
+            (NSDocumentController.shared.currentDocument as? MarkdownDocument)?.model.browsedFolder
+            ?? settings.lastBrowsedFolderURL
+        if panel.runModal() == .OK, let folder = panel.url { openFolderWindow(folder) }
     }
 
     @objc func checkForUpdates(_ sender: Any?) { UpdateChecker.checkForUpdates() }

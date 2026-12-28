@@ -448,4 +448,58 @@ final class FileNavigationUITests: XCTestCase {
         XCTAssertTrue(app.windows["guide.md"].waitForExistence(timeout: 10), "a result opens")
         app.terminate()
     }
+
+    @MainActor
+    func testSidebarPickerStaysPinnedAtTopWhenSwitchingBetweenEmptyOutlineAndFiles() throws {
+        let folder = try makeFolder(["README.md": "Just plain text without headings."])
+        let app = launch([
+            folder.appending(path: "README.md").path,
+            "-sidebarVisible", "YES", "-sidebarTab", "outline",
+        ])
+        let window = app.windows["README.md"]
+        XCTAssertTrue(window.waitForExistence(timeout: 10))
+        let picker = window.radioGroups["sidebarTabPicker"]
+        XCTAssertTrue(picker.waitForExistence(timeout: 5))
+        let outlineY = picker.frame.minY
+        attach(window, "sidebar-outline-empty")
+
+        window.radioButtons["Files"].click()
+        XCTAssertTrue(window.textFields["files-filter"].waitForExistence(timeout: 5))
+        let filesY = picker.frame.minY
+        attach(window, "sidebar-files")
+
+        XCTAssertEqual(outlineY, filesY, accuracy: 2, "Outline/Files picker should not jump vertically")
+        app.terminate()
+    }
+
+    @MainActor
+    func testUntitledWindowRestoresLastBrowsedFolder() throws {
+        let folder = try makeFolder(["welcome.md": "# Welcome"])
+        let app = launch([
+            "-sidebarVisible", "YES", "-sidebarTab", "files",
+            "-lastBrowsedFolder", folder.path,
+        ])
+        let window = app.windows.firstMatch
+        XCTAssertTrue(window.waitForExistence(timeout: 10))
+        XCTAssertTrue(
+            window.buttons["welcome.md"].waitForExistence(timeout: 5),
+            "new untitled window loads the last browsed folder")
+        app.terminate()
+    }
+
+    @MainActor
+    func testQuickOpenJumpsToFileInFolder() throws {
+        let folder = try makeFolder([
+            "README.md": "# Readme",
+            "docs/architecture.md": "# Architecture",
+        ])
+        let (app, window) = open(folder.appending(path: "README.md"))
+        window.typeKey("o", modifierFlags: [.command, .shift])
+        let field = window.textFields["quickOpenField"]
+        XCTAssertTrue(field.waitForExistence(timeout: 5), "Quick Open opens with ⇧⌘O")
+        field.typeText("arch")
+        field.typeText("\n")
+        XCTAssertTrue(app.windows["architecture.md"].waitForExistence(timeout: 10), "Quick Open opens matching file")
+        app.terminate()
+    }
 }

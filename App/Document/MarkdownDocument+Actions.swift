@@ -11,6 +11,21 @@ extension MarkdownDocument {
     @objc func toggleDocumentSidebar(_ sender: Any?) { model.toggleSidebar() }
     @objc func showOutline(_ sender: Any?) { model.showSidebar(.outline) }
     @objc func showFiles(_ sender: Any?) { model.showSidebar(.files) }
+    @objc func showQuickOpen(_ sender: Any?) { model.showQuickOpen() }
+    @objc func focusFilesFilter(_ sender: Any?) { model.focusFilesFilter() }
+
+    @objc func revealInFinder(_ sender: Any?) {
+        guard let fileURL else { return }
+        NSWorkspace.shared.activateFileViewerSelecting([fileURL])
+    }
+
+    @objc func copyFilePath(_ sender: Any?) {
+        guard let fileURL else { return }
+        let pasteboard = NSPasteboard.general
+        pasteboard.clearContents()
+        pasteboard.setString(fileURL.path, forType: .string)
+        HUD.shared.show("Copied File Path")
+    }
 
     @objc func exportHTML(_ sender: Any?) {
         guard let window = windowControllers.first?.window else { return }
@@ -64,6 +79,8 @@ extension MarkdownDocument {
         case #selector(toggleTypewriterMode(_:)):
             menuItem.state = model.isTypewriterMode ? .on : .off
             return model.mode == .edit
+        case #selector(revealInFinder(_:)), #selector(copyFilePath(_:)):
+            return fileURL != nil
         default:
             break
         }

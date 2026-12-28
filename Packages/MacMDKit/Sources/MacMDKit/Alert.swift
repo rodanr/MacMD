@@ -16,7 +16,7 @@ enum Alert {
     static func kind(of quote: BlockQuote) -> AlertKind? {
         guard quote.parent is Document, let paragraph = quote.child(at: 0) as? Paragraph else { return nil }
         let firstLine = Array(paragraph.inlineChildren).prefix { !($0 is SoftBreak || $0 is LineBreak) }
-        let marker = firstLine.map { ($0 as? PlainTextConvertibleMarkup)?.plainText ?? "" }.joined()
+        let marker = firstLine.map(\.plainText).joined()
         guard let match = marker.trimmingCharacters(in: .whitespaces).wholeMatch(of: /\[!([A-Za-z]+)\]/) else {
             return nil
         }

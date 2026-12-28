@@ -50,9 +50,39 @@ final class AppSettings {
     var sidebarTab: String { didSet { store(sidebarTab, for: .sidebarTab) } }
     /// Offer to continue from where a file was last read when it is reopened.
     var offerResume: Bool { didSet { store(offerResume, for: .offerResume) } }
+    /// Reopen the documents that were open when the app last closed.
+    var reopenLastSession: Bool { didSet { store(reopenLastSession, for: .reopenLastSession) } }
+    /// The folder last browsed in the Files sidebar, remembered across launches.
+    var lastBrowsedFolderPath: String { didSet { store(lastBrowsedFolderPath, for: .lastBrowsedFolder) } }
 
     /// Where each file was last read. Updated in memory as you read, written out by `saveReadingPositions()`.
     @ObservationIgnored private var readingPositions: ReadingPositionStore
+    /// Documents that were open when the app last resigned or quit.
+    @ObservationIgnored private(set) var sessionState: SessionState
+
+    var lastBrowsedFolderURL: URL? {
+        guard !lastBrowsedFolderPath.isEmpty else { return nil }
+        var isDirectory: ObjCBool = false
+        guard FileManager.default.fileExists(atPath: lastBrowsedFolderPath, isDirectory: &isDirectory),
+            isDirectory.boolValue
+        else { return nil }
+        return URL(filePath: lastBrowsedFolderPath, directoryHint: .isDirectory)
+    }
+
+    func recordBrowsedFolder(_ url: URL) {
+        let path = FileNavigation.realPath(url)
+        if lastBrowsedFolderPath != path { lastBrowsedFolderPath = path }
+    }
+
+    func saveSession(_ session: SessionState) {
+        sessionState = session
+        // Never overwrite the user's saved session during a test run that pinned `-reopenLastSession`.
+        if defaults.volatileDomain(forName: UserDefaults.argumentDomain)[Key.reopenLastSession.rawValue] != nil {
+            return
+        }
+        guard let data = try? JSONEncoder().encode(session) else { return }
+        store(data, for: .sessionState)
+    }
 
     func readingPosition(for url: URL) -> ReadingPosition? {
         readingPositions.position(for: FileNavigation.realPath(url))
@@ -77,6 +107,7 @@ final class AppSettings {
     private enum Key: String {
         case theme, appearance, zoom, lineWidth, focusMode, typewriterMode, spellChecking, openInReadMode
         case vimMode, sidebarVisible, sidebarTab, fontSize, offerResume, readingPositions
+        case reopenLastSession, lastBrowsedFolder, sessionState
     }
 
     init(defaults: UserDefaults = .standard) {
@@ -94,9 +125,14 @@ final class AppSettings {
         sidebarVisible = defaults.bool(forKey: Key.sidebarVisible.rawValue)
         sidebarTab = defaults.string(forKey: Key.sidebarTab.rawValue) ?? "outline"
         offerResume = defaults.object(forKey: Key.offerResume.rawValue) as? Bool ?? true
+        reopenLastSession = defaults.object(forKey: Key.reopenLastSession.rawValue) as? Bool ?? true
+        lastBrowsedFolderPath = defaults.string(forKey: Key.lastBrowsedFolder.rawValue) ?? ""
         readingPositions =
             defaults.data(forKey: Key.readingPositions.rawValue)
             .flatMap { try? JSONDecoder().decode(ReadingPositionStore.self, from: $0) } ?? ReadingPositionStore()
+        sessionState =
+            defaults.data(forKey: Key.sessionState.rawValue)
+            .flatMap { try? JSONDecoder().decode(SessionState.self, from: $0) } ?? SessionState()
     }
 
     func applyAppearance() {

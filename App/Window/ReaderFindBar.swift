@@ -46,6 +46,7 @@ struct ReaderFindBar: View {
         .glassEffect(.regular, in: .capsule)
         .onExitCommand { model.hideFindBar() }
         .onAppear { isFocused = true }
+        .onChange(of: model.findFocusRequest) { isFocused = true }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("readerFindBar")
     }

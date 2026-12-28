@@ -40,6 +40,8 @@ enum MainMenu {
         menu.addItem(withTitle: "New", action: #selector(NSDocumentController.newDocument(_:)), keyEquivalent: "n")
         menu.addItem(item("New File in Folder…", #selector(AppDelegate.newFileInFolder(_:)), "n", [.command, .option]))
         menu.addItem(withTitle: "Open…", action: #selector(NSDocumentController.openDocument(_:)), keyEquivalent: "o")
+        menu.addItem(item("Open Folder…", #selector(AppDelegate.openFolder(_:)), "o", [.command, .option]))
+        menu.addItem(item("Quick Open…", #selector(MarkdownDocument.showQuickOpen(_:)), "o", [.command, .shift]))
         let recent = NSMenuItem(title: "Open Recent", action: nil, keyEquivalent: "")
         let recentMenu = NSMenu(title: "Open Recent")
         // NSDocumentController fills this menu because it contains the clear action.
@@ -55,6 +57,10 @@ enum MainMenu {
         menu.addItem(withTitle: "Rename…", action: #selector(NSDocument.rename(_:)), keyEquivalent: "")
         menu.addItem(withTitle: "Move To…", action: #selector(NSDocument.move(_:)), keyEquivalent: "")
         menu.addItem(withTitle: "Revert to Saved", action: #selector(NSDocument.revertToSaved(_:)), keyEquivalent: "")
+        menu.addItem(.separator())
+        menu.addItem(
+            item("Reveal in Finder", #selector(MarkdownDocument.revealInFinder(_:)), "r", [.command, .option]))
+        menu.addItem(item("Copy File Path", #selector(MarkdownDocument.copyFilePath(_:)), "c", [.command, .option]))
         menu.addItem(.separator())
         menu.addItem(item("Export as HTML…", #selector(MarkdownDocument.exportHTML(_:)), "e", [.command, .shift]))
         menu.addItem(item("Export as PDF…", #selector(MarkdownDocument.exportPDF(_:)), "e", [.command, .option]))
@@ -136,6 +142,7 @@ enum MainMenu {
             item("Show Sidebar", #selector(MarkdownDocument.toggleDocumentSidebar(_:)), "s", [.command, .control]))
         menu.addItem(item("Outline", #selector(MarkdownDocument.showOutline(_:)), "1", [.command, .control]))
         menu.addItem(item("Files", #selector(MarkdownDocument.showFiles(_:)), "2", [.command, .control]))
+        menu.addItem(item("Filter Files", #selector(MarkdownDocument.focusFilesFilter(_:)), "f", [.command, .shift]))
         menu.addItem(.separator())
         menu.addItem(
             item(

@@ -119,4 +119,18 @@ struct FilesSidebarModelTests {
         }
         #expect(model.markdownIndex?.hasMarkdown(inFolderAt: path("src")) == true, "a new file is picked up")
     }
+
+    @Test func collapseAllFoldersClosesSubfoldersUnderRoot() {
+        defer { try? FileManager.default.removeItem(at: root) }
+        let model = DocumentModel()
+        model.browsedFolder = root
+        model.fileURL = root.appending(path: "guide/deep/setup.md")
+        #expect(model.expandedFolders.contains(path("guide")))
+        #expect(model.expandedFolders.contains(path("guide/deep")))
+
+        model.collapseAllFolders()
+        #expect(!model.expandedFolders.contains(path("guide")))
+        #expect(!model.expandedFolders.contains(path("guide/deep")))
+        #expect(model.expandedFolders.contains(FileNavigation.realPath(root)), "root stays open")
+    }
 }

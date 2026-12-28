@@ -49,7 +49,10 @@ final class DocumentModel {
             remembered?.tree.refreshLoaded()
             fileTree = remembered?.tree ?? browsedFolder.map { FileNode(url: $0, isDirectory: true) }
             // The root stays open too, so it shows open if a later root is its parent.
-            if let browsedFolder { expandedFolders.insert(FileNavigation.realPath(browsedFolder)) }
+            if let browsedFolder {
+                expandedFolders.insert(FileNavigation.realPath(browsedFolder))
+                settings.recordBrowsedFolder(browsedFolder)
+            }
             selectedFolder = nil
             markdownIndex = remembered?.index
             rescanMarkdown()
@@ -115,6 +118,11 @@ final class DocumentModel {
     var isFindBarVisible = false
     var findQuery = ""
     private(set) var findHasNoMatch = false
+    private(set) var findFocusRequest = 0
+    /// Incrementing this asks the Files sidebar filter to take keyboard focus.
+    private(set) var filesFilterFocusRequest = 0
+    /// Quick Open palette visibility.
+    var isQuickOpenVisible = false
     /// The first source line visible in Edit mode; the outline follows it as the view scrolls.
     var editorTopLine = 1
     /// Where this file was last read, offered once after it loads. Nil when there is nothing to offer or it
@@ -182,12 +190,29 @@ final class DocumentModel {
 
     // MARK: Read-mode search
 
-    func showFindBar() { isFindBarVisible = true }
+    func showFindBar() {
+        isFindBarVisible = true
+        findFocusRequest += 1
+    }
 
     func hideFindBar() {
         isFindBarVisible = false
         findHasNoMatch = false
         reader?.endFind()
+    }
+
+    func showQuickOpen() { isQuickOpenVisible = true }
+    func hideQuickOpen() { isQuickOpenVisible = false }
+
+    func focusFilesFilter() {
+        sidebarTab = .files
+        sidebarVisibility = .all
+        filesFilterFocusRequest += 1
+    }
+
+    func collapseAllFolders() {
+        guard let root = fileTree else { return }
+        expandedFolders = expandedFolders.filter { !$0.hasPrefix(root.path + "/") }
     }
 
     /// Selects the next or previous match of `findQuery` in the reader.
@@ -269,6 +294,7 @@ final class DocumentModel {
             // The hidden editor must never receive keystrokes (they would silently edit the file).
             editor?.window?.makeFirstResponder(reader.webView)
         case .edit:
+            if isFindBarVisible { hideFindBar() }
             if let line = reader?.lastTopLine { editor?.scroll(toLine: line, select: false) }
             if let editor { editor.window?.makeFirstResponder(editor) }
         }

@@ -6,10 +6,17 @@ final class MarkdownDocumentController: NSDocumentController {
     private var newFileButton: OpenPanelNewFileButton?
 
     /// ⌘N from a document: the new one browses the same folder, and Save suggests it.
+    /// Without an open document, fall back to the last browsed folder so the sidebar isn't empty.
     override func makeUntitledDocument(ofType typeName: String) throws -> NSDocument {
         let document = try super.makeUntitledDocument(ofType: typeName)
-        if let source = currentDocument as? MarkdownDocument, let document = document as? MarkdownDocument {
-            document.model.browsedFolder = source.model.browsedFolder ?? source.fileURL?.deletingLastPathComponent()
+        if let document = document as? MarkdownDocument {
+            if let source = currentDocument as? MarkdownDocument {
+                document.model.browsedFolder =
+                    source.model.browsedFolder ?? source.fileURL?.deletingLastPathComponent()
+                    ?? AppSettings.shared.lastBrowsedFolderURL
+            } else {
+                document.model.browsedFolder = AppSettings.shared.lastBrowsedFolderURL
+            }
         }
         return document
     }
@@ -25,6 +32,10 @@ final class MarkdownDocumentController: NSDocumentController {
         // its Go to Folder sheet, which is slow and timing-sensitive.
         if let path = UserDefaults.standard.string(forKey: "openPanelFolder") {
             openPanel.directoryURL = URL(filePath: path, directoryHint: .isDirectory)
+        } else if let folder = (currentDocument as? MarkdownDocument)?.model.currentFolder
+            ?? AppSettings.shared.lastBrowsedFolderURL
+        {
+            openPanel.directoryURL = folder
         }
         super.beginOpenPanel(openPanel, forTypes: inTypes) { [weak self] result in
             MainActor.assumeIsolated { self?.newFileButton = nil }

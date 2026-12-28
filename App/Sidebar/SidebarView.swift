@@ -14,11 +14,18 @@ struct SidebarView: View {
             .labelsHidden()
             .padding(.horizontal, 12)
             .padding(.vertical, 8)
+            .accessibilityIdentifier("sidebarTabPicker")
 
-            switch model.sidebarTab {
-            case .outline: OutlineView(model: model)
-            case .files: FolderBrowserView(model: model)
+            Divider()
+
+            Group {
+                switch model.sidebarTab {
+                case .outline: OutlineView(model: model)
+                case .files: FolderBrowserView(model: model)
+                }
             }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
     }
 }

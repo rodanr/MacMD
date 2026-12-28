@@ -20,6 +20,11 @@ struct DocumentView: View {
                         ReaderFindBar(model: model).padding(12)
                     }
                 }
+                .overlay {
+                    if model.isQuickOpenVisible {
+                        QuickOpenView(model: model)
+                    }
+                }
                 .safeAreaInset(edge: .bottom, spacing: 0) { StatusBar(model: model, settings: settings) }
                 .background(Color(nsColor: settings.theme.background))
         }
@@ -113,6 +118,7 @@ struct DocumentView: View {
 private struct StatusBar: View {
     let model: DocumentModel
     let settings: AppSettings
+    @State private var showStats = false
 
     var body: some View {
         HStack(spacing: 16 * settings.zoom) {
@@ -121,14 +127,30 @@ private struct StatusBar: View {
                     .font(.system(size: 11 * settings.zoom, weight: .semibold, design: .monospaced))
                     .foregroundStyle(.primary)
                     .lineLimit(1)
+                    .fixedSize()
                     .accessibilityIdentifier("vimStatus")
             }
-            Text("\(model.stats.words.formatted()) words")
+            Button {
+                showStats.toggle()
+            } label: {
+                Text("\(model.stats.words.formatted()) words")
+                    .lineLimit(1)
+                    .fixedSize()
+            }
+            .buttonStyle(.plain)
+            .help("Show document statistics")
+            .accessibilityIdentifier("wordCountButton")
+            .popover(isPresented: $showStats, arrowEdge: .top) {
+                DocumentStatsPopover(stats: model.stats)
+            }
             Text("\(max(model.stats.readingMinutes, 1)) min read")
+                .lineLimit(1)
+                .fixedSize()
             if model.isLargeDocument {
                 Label("Large file — live styling paused", systemImage: "bolt.horizontal")
+                    .lineLimit(1)
             }
-            Spacer()
+            Spacer(minLength: 8)
             if model.mode == .edit {
                 // Active modes are always visible, and a click turns them off.
                 if model.isFocusMode {
@@ -139,6 +161,8 @@ private struct StatusBar: View {
                 }
                 Text("Ln \(model.caretLine), Col \(model.caretColumn)")
                     .monospacedDigit()
+                    .lineLimit(1)
+                    .fixedSize()
             }
             Menu {
                 Button("Zoom In  ⌘+") { NSApp.sendAction(#selector(AppDelegate.zoomIn(_:)), to: nil, from: nil) }
@@ -166,6 +190,32 @@ private struct StatusBar: View {
     }
 }
 
+/// Detailed document metrics shown when clicking the status bar's word count.
+private struct DocumentStatsPopover: View {
+    let stats: DocumentStats
+
+    var body: some View {
+        Grid(alignment: .leading, horizontalSpacing: 20, verticalSpacing: 6) {
+            statRow("Words", stats.words.formatted())
+            statRow("Characters", stats.characters.formatted())
+            statRow("Without spaces", stats.charactersWithoutSpaces.formatted())
+            statRow("Lines", stats.lines.formatted())
+            statRow("Paragraphs", stats.paragraphs.formatted())
+            statRow("Reading time", "\(max(stats.readingMinutes, 1)) min")
+        }
+        .font(.system(size: 12))
+        .padding(12)
+        .accessibilityIdentifier("statsPopover")
+    }
+
+    private func statRow(_ label: String, _ value: String) -> some View {
+        GridRow {
+            Text(label).foregroundStyle(.secondary)
+            Text(value).monospacedDigit().gridColumnAlignment(.trailing)
+        }
+    }
+}
+
 /// A small status-bar label for an active mode; clicking it turns the mode off.
 private struct ModeChip: View {
     let title: String
@@ -175,6 +225,8 @@ private struct ModeChip: View {
     var body: some View {
         Button(action: action) {
             Label(title, systemImage: systemImage)
+                .lineLimit(1)
+                .fixedSize()
                 .padding(.horizontal, 7)
                 .padding(.vertical, 1)
                 .background(RoundedRectangle(cornerRadius: Theme.panelRadius / 2).fill(Color.accentColor.opacity(0.14)))

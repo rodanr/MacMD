@@ -7,6 +7,25 @@ MacMD is in early development (0.x): minor versions can change behavior and sett
 
 ## [Unreleased]
 
+### Added
+- Reopen previous documents on launch and remember the last browsed folder across launches (can be turned off in
+  Settings).
+- Quick Open (`⇧⌘O`): jump to any Markdown file in the current folder or recent files from a floating palette.
+- **File → Open Folder…** (`⌥⌘O`) and CLI folder opening (`MacMD ./docs`).
+- **File → Reveal in Finder** (`⌥⌘R`), **File → Copy File Path** (`⌥⌘C`), and **View → Filter Files** (`⇧⌘F`).
+- Click the status bar's word count to view detailed document statistics (words, characters, lines, paragraphs and
+  reading time).
+- Collapse All Folders button and empty-folder prompt in the Files sidebar.
+
+### Fixed
+- The sidebar's Outline / Files segmented control no longer jumps to the middle of the sidebar when an empty state
+  ("No Headings" or "No Folder") is shown.
+- The Files sidebar now shows an empty state with a "New File…" action when a folder has no Markdown files, and no
+  longer hides the filter bar or footer while positioning.
+- Switching from Read mode back to Edit mode dismisses the Read-mode find bar, and pressing `⌘F` while it is open
+  re-focuses the search field.
+- Status bar items no longer wrap on narrow windows or high zoom.
+
 ## [0.9.0] - 2026-11-25
 
 ### Added

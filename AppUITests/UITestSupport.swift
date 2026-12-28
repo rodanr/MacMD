@@ -78,6 +78,7 @@ extension XCTestCase {
             "-fontSize": "16",
             "-focusMode": "NO", "-typewriterMode": "NO", "-lineWidth": "medium", "-theme": "paper",
             "-sidebarVisible": "NO", "-sidebarTab": "outline", "-appearance": "system",
+            "-reopenLastSession": "NO", "-lastBrowsedFolder": "",
         ]
         var all = arguments
         for (key, value) in pinned.sorted(by: { $0.key < $1.key }) where !arguments.contains(key) {

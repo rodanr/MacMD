@@ -18,6 +18,8 @@ struct SettingsView: View {
                 }
                 .pickerStyle(.segmented)
                 .accessibilityIdentifier("openModePicker")
+                Toggle("Reopen previous documents on launch", isOn: $settings.reopenLastSession)
+                    .accessibilityIdentifier("reopenSessionToggle")
                 Toggle("Offer to continue where you left off", isOn: $settings.offerResume)
                     .accessibilityIdentifier("resumeToggle")
                 Toggle("Start new windows in Focus mode", isOn: $settings.focusModeByDefault)

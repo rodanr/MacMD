@@ -17,7 +17,9 @@ struct OutlineView: View {
         if model.outline.isEmpty {
             ContentUnavailableView(
                 "No Headings", systemImage: "list.bullet.indent",
-                description: Text("Add a `#` heading to build an outline."))
+                description: Text("Add a `#` heading to build an outline.")
+            )
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {
             let minLevel = model.outline.map(\.level).min() ?? 1
             let current = currentSlug
