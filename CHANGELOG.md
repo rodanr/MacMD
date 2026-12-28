@@ -7,6 +7,8 @@ MacMD is in early development (0.x): minor versions can change behavior and sett
 
 ## [Unreleased]
 
+## [0.10.0] - 2026-12-28
+
 ### Added
 - Reopen previous documents on launch and remember the last browsed folder across launches (can be turned off in
   Settings).
@@ -194,7 +196,8 @@ First public release.
 - About window with license, terms and privacy, and acknowledgements; manual Check for Updates… (the only time
   MacMD contacts GitHub). No analytics or telemetry; see [TERMS.md](TERMS.md).
 
-[Unreleased]: https://github.com/rodanr/MacMD/compare/v0.9.0...HEAD
+[Unreleased]: https://github.com/rodanr/MacMD/compare/v0.10.0...HEAD
+[0.10.0]: https://github.com/rodanr/MacMD/compare/v0.9.0...v0.10.0
 [0.9.0]: https://github.com/rodanr/MacMD/compare/v0.8.0...v0.9.0
 [0.8.0]: https://github.com/rodanr/MacMD/compare/v0.7.0...v0.8.0
 [0.7.0]: https://github.com/rodanr/MacMD/compare/v0.6.0...v0.7.0
